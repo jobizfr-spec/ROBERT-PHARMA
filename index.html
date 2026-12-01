@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ROBERT PHARMA</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f766e">
+<script src="config.js"></script>
+<style>
+:root{--g:#0f766e;--g2:#e07a1f;--bg:#f2f6f6;--t:#14231a;--r:#c0392b;--o:#c47a00}
+*{box-sizing:border-box}body{margin:0;font:15px system-ui,sans-serif;background:var(--bg);color:var(--t)}
+header{background:var(--g);color:#fff;display:flex;align-items:center;gap:8px;padding:8px 12px;padding-top:calc(8px + env(safe-area-inset-top))}
+header img{width:34px;height:34px;border-radius:8px}header b{flex:1}
+main{padding:10px 10px 90px;max-width:900px;margin:auto}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #ccd;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:8px 2px;font-size:11px;color:#556}nav button.on{color:var(--g);font-weight:700}
+nav button span{display:block;font-size:20px}
+.card{background:#fff;border-radius:12px;padding:10px;margin-bottom:10px;box-shadow:0 1px 3px #0001}
+input,select,button.b{font:inherit;padding:10px;border:1px solid #bcc;border-radius:8px;width:100%;margin:3px 0}
+button.b{background:var(--g);color:#fff;border:0;font-weight:600}button.b.s{background:#e3f1ef;color:var(--g)}button.b.d{background:var(--r)}
+.row{display:flex;gap:6px;align-items:center}.row>*{flex:1}.sm{width:auto!important;flex:none!important;padding:6px 12px!important}
+.red{color:var(--r)}.org{color:var(--o)}.mut{color:#667;font-size:13px}.k{display:flex;justify-content:space-between;padding:3px 0}
+.tag{font-size:12px;padding:2px 6px;border-radius:6px;background:#e3f1ef}
+#modal,#lock{position:fixed;inset:0;background:#000a;display:none;align-items:flex-start;justify-content:center;overflow:auto;z-index:9;padding:12px}
+#lock{background:var(--g);align-items:center;z-index:20}
+.box{background:#fff;border-radius:12px;padding:14px;width:100%;max-width:460px}
+.tk{font-family:monospace;font-size:13px}.tk td{padding:1px 2px}
+#toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;display:none;z-index:30;max-width:90%}
+h3{margin:4px 0 8px}
+@media print{#app,#lock,#toast{display:none!important}#modal{position:static;background:none;display:block;padding:0}.noprint{display:none!important}.box{max-width:300px;padding:0}}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}.kp{background:#fff;border-radius:12px;padding:10px;box-shadow:0 1px 3px #0001}.kp b{font-size:17px;display:block;margin-top:2px}.up{color:#1c8a3c}header{border-bottom:3px solid var(--g2)}
+.box.rp{max-width:800px}.rt{width:100%;border-collapse:collapse;font-size:13px}.rt td,.rt th{border-bottom:1px solid #ddd;padding:4px;text-align:left}.rt td:last-child,.rt th:last-child{text-align:right}h4{margin:12px 0 4px}
+@media print{.box.rp{max-width:none}body{background:#fff}}
+</style></head><body>
+<div id="app"></div><div id="lock"></div><div id="modal"></div><div id="toast"></div>
+<script>
+document.title=CFG.name;document.documentElement.style.setProperty('--g',CFG.color);document.documentElement.style.setProperty('--g2',CFG.accent);document.querySelector('meta[name=theme-color]').content=CFG.color;
+['icon','apple-touch-icon'].forEach(r=>{const l=document.createElement('link');l.rel=r;l.href=CFG.icon192;document.head.appendChild(l)});
+const STORES=['products','lots','moves','sales','users','audit','exp','kv'];
+const TABS={d:['🏠','Tableau'],v:['🛒','Vente'],p:['💊','Produits'],s:['📦','Stock'],r:['📊','Rapports'],g:['⚙️','Réglages']};
+const PERM={admin:'dvpsrg',pharmacien:'v'};
+let db,S={},U=null,tab='v',cart=[],last=Date.now(),PER='j';
+const CK={disc:0,cur:'USD',m:'Espèces',paid:''};
+const $=s=>document.querySelector(s);
+const e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const LG=w=>`<img src="${e(CFG.logo)}" width=${w} height=${w} style="border-radius:8px;object-fit:contain" onerror="this.style.display='none'">`;
+const DEV=localStorage.rdev||(localStorage.rdev=Math.random().toString(36).slice(2,5).toUpperCase());
+const uid=()=>DEV+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+const ld=d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const today=()=>ld(new Date()),nowIso=()=>new Date().toISOString();
+const P=id=>S.products.find(p=>p.id===id);
+const sum=(a,f)=>a.reduce((t,x)=>t+f(x),0);
+const r50=x=>Math.round(x/50)*50,m$=v=>'$'+(+v).toFixed(2),fc=v=>Math.round(v).toLocaleString('fr-FR')+' FC';
+const BASE=()=>S.set.base||'CDF',bm=(v,b=BASE())=>b=='USD'?m$(v):fc(v);
+const cv=(v,c,r,b=BASE())=>{if(b==c)return c=='USD'?Math.round(v*100)/100:Math.round(v);const x=c=='USD'?v/r:v*r;return c=='USD'?Math.round(x*100)/100:r50(x)};
+const fm=(v,c,r,b=BASE())=>c=='USD'?m$(cv(v,c,r,b)):fc(cv(v,c,r,b));
+const sb=s=>s.base||'USD',nv=(v,b,r)=>{const B=BASE();return b==B?v:B=='CDF'?v*r:v/r};
+const can=k=>PERM[U.role].includes(k);
+const toast=t=>{const x=$('#toast');x.textContent=t;x.style.display='block';clearTimeout(x.t);x.t=setTimeout(()=>x.style.display='none',2600)};
+const modal=h=>{$('#modal').innerHTML='<div class=box>'+h+'</div>';$('#modal').style.display='flex'};
+const closeM=()=>$('#modal').style.display='none';
+/* ---------- Base locale (IndexedDB) ---------- */
+const open=()=>new Promise((ok,ko)=>{const r=indexedDB.open(CFG.dbName||'robertpharma',1);r.onupgradeneeded=()=>STORES.forEach(s=>r.result.createObjectStore(s,{keyPath:'id'}));r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)});
+const getAll=s=>new Promise(ok=>{const q=db.transaction(s).objectStore(s).getAll();q.onsuccess=()=>ok(q.result)});
+const clr=s=>new Promise(ok=>{const t=db.transaction(s,'readwrite');t.objectStore(s).clear();t.oncomplete=ok});
+const save=ops=>new Promise((ok,ko)=>{const t=db.transaction([...new Set(ops.map(o=>o[0]))],'readwrite');ops.forEach(([s,o])=>t.objectStore(s).put(o));t.oncomplete=ok;t.onerror=t.onabort=()=>ko(t.error)});
+async function put(ops){await save(ops);ops.forEach(([s,o])=>{const a=S[s],i=a.findIndex(x=>x.id===o.id);i<0?a.push(o):a[i]=o})}
+const log=(a,d='')=>put([['audit',{id:uid(),date:nowIso(),user:U?U.name:'-',a,d}]]);
+const hash=async p=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('pp:'+p)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+/* ---------- Stock (journal de mouvements) ---------- */
+const stock=()=>{const m={};S.moves.forEach(v=>m[v.lot]=(m[v.lot]||0)+v.q);return m};
+const avail=(pid,sm=stock())=>sum(S.lots.filter(l=>l.pid===pid&&l.exp>=today()),l=>Math.max(0,sm[l.id]||0));
+const qtyTxt=(p,b)=>{if(b<=0)return '0';const o=[];[...p.units].reverse().forEach(u=>{const k=Math.floor(b/u.f+1e-9);if(k>0){o.push(k+' '+u.n);b-=k*u.f}});return o.join(' + ')||'0'};
+const parseUnits=s=>{const u=s.split(',').map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^(.+?)=(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/);if(!m)throw Error('Format invalide : '+x);return{n:m[1].trim(),f:+m[2],p:+m[3]}});if(!u.length||u[0].f!==1)throw Error('La 1re unité doit avoir le facteur 1 (unité de base)');return u};
+/* ---------- Verrouillage / connexion ---------- */
+function showLock(){const L=$('#lock');L.style.display='flex';U=null;
+if(!S.users.length){L.innerHTML=`<div class=box>${LG(72)}<h3>Bienvenue sur ${e(CFG.name)}</h3><div class=mut>Première configuration</div><input id=a0 placeholder="Nom de la pharmacie" value="${e(CFG.name)}"><input id=a2 placeholder="Votre nom (administrateur)"><input id=a3 type=password inputmode=numeric placeholder="Code PIN (4 chiffres minimum)"><button class=b onclick=setup()>Créer la pharmacie</button></div>`;return}
+L.innerHTML=`<div class=box style="text-align:center">${LG(80)}<h3>${e(S.set.name)}</h3><div class=mut>${e(CFG.slogan)}</div><select id=a1>${S.users.map(u=>`<option value="${u.id}">${e(u.name)} (${u.role})</option>`).join('')}</select><input id=a3 type=password inputmode=numeric placeholder="Code PIN" onkeydown="if(event.key=='Enter')login()"><button class=b onclick=login()>Déverrouiller</button></div>`}
+async function setup(){const n=$('#a0').value.trim(),u=$('#a2').value.trim(),p=$('#a3').value;if(!n||!u||p.length<4)return toast('Nom, administrateur et PIN (4+) requis');
+S.set={id:'set',name:n,addr:'',tel:'',rate:CFG.rate,cnt:0,minMargin:0,base:CFG.base,margin:CFG.margin};const us={id:uid(),name:u,role:'admin',pin:await hash(p)};
+await put([['kv',S.set],['users',us]]);enter(us)}
+async function login(){const u=S.users.find(x=>x.id==$('#a1').value);if(u&&u.pin==await hash($('#a3').value))enter(u);else{toast('PIN incorrect');$('#a3').value=''}}
+function enter(u){U=u;$('#lock').style.display='none';tab=can('d')?'d':can('v')?'v':PERM[u.role][0];draw();log('connexion')}
+/* ---------- Mise en page ---------- */
+const V={d:()=>vDash(),v:()=>vVente(),p:()=>vProd(),s:()=>vStock(),r:()=>vRap(),g:()=>vSet()};
+function draw(){const t=Object.entries(TABS).filter(([k])=>can(k));
+$('#app').innerHTML=`<header>${LG(34)}<b>${e(S.set.name)}</b><span class=mut style="color:#d8f3ef" id=net></span><button class="b sm" style="background:#0004;width:auto" onclick=showLock()>🔒 ${e(U.name)}</button></header><main>${V[tab]()}</main><nav>${t.map(([k,[i,n]])=>`<button class="${k==tab?'on':''}" onclick="tab='${k}';draw()"><span>${i}</span>${n}</button>`).join('')}</nav>`;
+netSt();if(tab=='v')drawCart();if(tab=='p')plist()}
+const netSt=()=>{const n=$('#net');if(n)n.textContent=navigator.onLine?'🟢 En ligne':'🔴 Hors ligne (données locales)'};
+/* ---------- Totaux de stock ---------- */
+function tots(){const sm=stock();let c=0,p=0,b=0;S.products.forEach(pr=>{const a=avail(pr.id,sm),up=pr.units.find(u=>u.t=='p'),ub=pr.units.find(u=>u.t=='b');c+=a;if(up)p+=Math.floor(a/up.f+1e-9);if(ub)b+=Math.floor(a/ub.f+1e-9)});return{c,p,b,n:S.products.length}}
+const nf=v=>Math.round(v).toLocaleString('fr-FR');
+const totCard=()=>{const t=tots();return `<div class=card><b>Stock total disponible</b><div class=g2 style="margin:6px 0 0"><div class=kp><span class=mut>Boîtes complètes</span><b>${nf(t.b)}</b></div><div class=kp><span class=mut>Plaquettes (total)</span><b>${nf(t.p)}</b></div><div class=kp><span class=mut>Comprimés / unités</span><b>${nf(t.c)}</b></div><div class=kp><span class=mut>Références</span><b>${t.n}</b></div></div></div>`};
+/* ---------- Tableau de bord ---------- */
+function vDash(){const sm=stock(),t=today(),R=S.set.rate,lim=ld(new Date(Date.now()+90*864e5)),ok=S.sales.filter(s=>!s.cancel),byDay=d=>ok.filter(s=>ld(new Date(s.date))==d),ca=l=>sum(l,s=>nv(s.total,sb(s),s.rate)),mgf=l=>ca(l)-sum(l,s=>nv(sum(s.items,i=>i.cost),sb(s),s.rate));
+const td=byDay(t),a=ca(td),b=ca(byDay(ld(new Date(Date.now()-864e5)))),pc=b?Math.round((a-b)/b*100):null,dep=sum(S.exp.filter(x=>ld(new Date(x.date))==t),x=>nv(x.amt,x.base||'USD',R)),mg=mgf(td),oth=BASE()=='CDF'?'USD':'CDF';
+const days=[...Array(7)].map((_,i)=>{const d=ld(new Date(Date.now()-(6-i)*864e5));return{d,v:ca(byDay(d))}}),mx=Math.max(1,...days.map(x=>x.v));
+let val=0,rup=0,bas=0,exs=0,per=0;
+S.products.forEach(p=>{const q=avail(p.id,sm);if(q<=0)rup++;else if(q<=p.alert)bas++});
+S.lots.forEach(l=>{const q=sm[l.id]||0;if(q>0){val+=q*P(l.pid).buy;if(l.exp<t)per++;else if(l.exp<=lim)exs++}});
+const pay={},top={},wk=days.map(x=>x.d);td.forEach(s=>pay[s.m]=(pay[s.m]||0)+nv(s.total,sb(s),s.rate));
+ok.filter(s=>wk.includes(ld(new Date(s.date)))).forEach(s=>s.items.forEach(i=>top[i.name]=(top[i.name]||0)+nv(i.qty*i.price,sb(s),s.rate)));
+const k=(x,y)=>`<div class=k><span>${x}</span><b>${y}</b></div>`,al=(n,l,c)=>`<div class=kp onclick="tab='s';draw()"><span class=mut>${l}</span><b class="${n?c:''}">${n}</b></div>`;
+return `<div class=card style="background:var(--g);color:#fff"><div style="opacity:.8">Bonjour, ${e(U.name)}</div><div style="font-size:13px;opacity:.8">Ventes d'aujourd'hui</div><div style="font-size:28px;font-weight:700">${bm(a)}</div><div style="opacity:.85;font-size:13px">≈ ${fm(a,oth,R)} · ${td.length} vente(s)${pc===null?'':' · '+(pc>=0?'+':'')+pc+'% vs hier'}</div></div>
+<div class=row><button class=b onclick="tab='v';draw()">🛒 Nouvelle vente</button><button class="b s" onclick="tab='s';draw()">📦 Entrée de stock</button></div>
+<div class=g2 style="margin-top:8px"><div class=kp><span class=mut>Marge brute du jour</span><b>${bm(mg)}</b></div><div class=kp><span class=mut>Dépenses du jour</span><b>${bm(dep)}</b></div><div class=kp><span class=mut>Bénéfice net du jour</span><b class="${mg-dep<0?'red':'up'}">${bm(mg-dep)}</b></div><div class=kp><span class=mut>Valeur du stock (achat)</span><b>${bm(val)}</b></div></div>
+<div class=g2>${al(rup,'Ruptures de stock','red')}${al(bas,'Stock bas','org')}${al(exs,'Expirent sous 90 jours','org')}${al(per,'Périmés en stock','red')}</div>
+${totCard()}<div class=card><b>Ventes des 7 derniers jours</b><div style="display:flex;align-items:flex-end;gap:6px;height:110px;margin-top:8px">${days.map(x=>`<div style="flex:1;text-align:center"><div style="height:${Math.round(x.v/mx*80)}px;min-height:2px;background:var(--g);border-radius:4px 4px 0 0"></div><div class=mut style="font-size:10px">${x.d.slice(8)}/${x.d.slice(5,7)}</div></div>`).join('')}</div><div class=mut>Total : ${bm(sum(days,x=>x.v))}</div></div>
+<div class=card><b>Paiements du jour</b>${Object.entries(pay).map(([n,v])=>k(e(n),bm(v))).join('')||'<div class=mut>Aucune vente aujourd\'hui</div>'}</div>
+<div class=card><b>Meilleurs produits (7 jours)</b>${Object.entries(top).sort((x,y)=>y[1]-x[1]).slice(0,5).map(([n,v])=>k(e(n),bm(v))).join('')||'<div class=mut>Aucune vente</div>'}</div>
+<div class=card><b>Dernières ventes</b>${ok.slice().sort((x,y)=>x.date<y.date?1:-1).slice(0,5).map(s=>`<div class=k><span>${s.no}<div class=mut>${new Date(s.date).toLocaleString('fr-FR')}</div></span><span><b>${fm(s.total,s.cur,s.rate,sb(s))}</b><br><a href=# onclick="receipt('${s.id}');return false">reçu</a></span></div>`).join('')||'<div class=mut>Aucune vente</div>'}</div>`}
+/* ---------- Vente ---------- */
+const vVente=()=>`<div class=card><input id=q placeholder="Nom ou code-barres" oninput=srch() onkeydown="if(event.key=='Enter')srch(1)" autocomplete=off><div id=res></div></div><div id=cart></div>`;
+function srch(en){const q=$('#q').value.trim().toLowerCase();if(!q){$('#res').innerHTML='';return}
+const sm=stock(),r=S.products.filter(p=>p.name.toLowerCase().includes(q)||(p.generic||'').toLowerCase().includes(q)||p.barcode===q);
+if(en&&r.length==1&&r[0].barcode===q){add(r[0].id);$('#q').value='';$('#res').innerHTML='';return}
+$('#res').innerHTML=r.slice(0,8).map(p=>`<div class=row style="border-top:1px solid #eee;padding:4px 0"><div>${e(p.name)}<div class=mut>${qtyTxt(p,avail(p.id,sm))} dispo</div></div><button class="b sm" onclick="add('${p.id}')">+</button></div>`).join('')||'<div class=mut>Aucun produit trouvé</div>'}
+function add(pid){const p=P(pid);let u=p.units.findIndex(x=>x.t=='p');if(u<0)u=p.units.length-1;const c=cart.find(x=>x.pid==pid&&x.u==u);c?c.qty++:cart.push({pid,u,qty:1});drawCart()}
+function tot(){const sub=sum(cart,c=>c.qty*P(c.pid).units[c.u].p);return{sub,t:sub*(1-CK.disc/100)}}
+function drawCart(){const el=$('#cart');if(!el)return;if(!cart.length){el.innerHTML='<div class="card mut">Panier vide. Cherchez un produit ci-dessus.</div>';return}
+const r=S.set.rate,t=tot();
+el.innerHTML='<div class=card>'+cart.map((c,i)=>{const p=P(c.pid);return `<div style="border-bottom:1px solid #eee;padding:6px 0"><b>${e(p.name)}</b><div class=row><select onchange="cart[${i}].u=+this.value;drawCart()">${p.units.map((u,j)=>`<option value=${j} ${j==c.u?'selected':''}>${e(u.n)} (${bm(u.p)})</option>`).join('')}</select><input type=number min=1 value=${c.qty} onchange="cart[${i}].qty=Math.max(1,parseInt(this.value)||1);drawCart()"><b class=sm>${bm(c.qty*p.units[c.u].p)}</b><button class="b d sm" onclick="cart.splice(${i},1);drawCart()">✕</button></div></div>`}).join('')+
+`<div class=row><input type=number min=0 max=100 placeholder="Remise %" value="${CK.disc||''}" onchange="CK.disc=Math.min(100,Math.max(0,+this.value||0));drawCart()"><select onchange="CK.cur=this.value;drawCart()"><option ${CK.cur=='USD'?'selected':''}>USD</option><option ${CK.cur=='CDF'?'selected':''}>CDF</option></select></div>
+<select onchange="CK.m=this.value">${['Espèces','Mobile Money','Carte bancaire','Autre'].map(m=>`<option ${m==CK.m?'selected':''}>${m}</option>`).join('')}</select>
+<input type=number step=any placeholder="Montant reçu (${CK.cur}) — vide = exact" value="${CK.paid}" onchange="CK.paid=this.value">
+<div style="font-size:24px;font-weight:700;text-align:right">${fm(t.t,CK.cur,r)}</div><div class=mut style="text-align:right">${CK.cur==BASE()?'':bm(t.t)+' · '}1 $ = ${r} FC</div>
+<button class=b onclick=pay()>Valider la vente</button></div>`}
+async function pay(){if(!cart.length)return;const st=S.set,sm=stock(),td=today(),items=[],mv=[];
+const no='V-'+DEV+'-'+String(st.cnt+1).padStart(5,'0'),iso=nowIso();
+for(const c of cart){const p=P(c.pid),u=p.units[c.u],need=c.qty*u.f;let left=need;const lots=[];
+for(const l of S.lots.filter(l=>l.pid==p.id&&l.exp>=td&&(sm[l.id]||0)>0).sort((a,b)=>a.exp<b.exp?-1:1)){if(left<=0)break;const k=Math.min(left,sm[l.id]);sm[l.id]-=k;left-=k;lots.push({lot:l.id,q:k});mv.push(['moves',{id:uid(),date:iso,pid:p.id,lot:l.id,q:-k,type:'vente',ref:no,user:U.name}])}
+if(left>0)return toast('Stock insuffisant (ou périmé) : '+p.name);
+items.push({pid:p.id,name:p.name,unit:u.n,qty:c.qty,price:u.p,f:u.f,cost:p.buy*need,lots})}
+const t=tot(),cost=sum(items,i=>i.cost);
+if(st.minMargin>0&&cost>0&&(t.t-cost)/cost*100<st.minMargin)return toast('Marge inférieure au minimum ('+st.minMargin+'%)');
+const r=st.rate,B=BASE(),tc=cv(t.t,CK.cur,r,B),paid=CK.paid===''?tc:+CK.paid;
+if(paid<tc)return toast('Montant reçu insuffisant');
+const s={id:uid(),base:B,no,date:iso,user:U.name,items,sub:t.sub,disc:CK.disc,total:t.t,cur:CK.cur,rate:r,totalCur:tc,paid,change:paid-tc,m:CK.m};
+st.cnt++;await put([['sales',s],['kv',st],...mv]);log('vente',no);cart=[];CK.paid='';CK.disc=0;drawCart();receipt(s.id)}
+/* ---------- Ticket ---------- */
+function tkText(s){const st=S.set,L=[st.name,st.addr,st.tel,'N° '+s.no,new Date(s.date).toLocaleString('fr-FR'),'Caissier: '+s.user,'--------------'];
+s.items.forEach(i=>L.push(i.qty+' '+i.unit+' '+i.name+'  '+fm(i.qty*i.price,s.cur,s.rate,sb(s))));
+if(s.disc)L.push('Remise '+s.disc+'%');L.push('TOTAL: '+fm(s.total,s.cur,s.rate,sb(s)),'Payé ('+s.m+'): '+(s.cur=='USD'?m$(s.paid):fc(s.paid)),'Rendu: '+(s.cur=='USD'?m$(s.change):fc(s.change)),'Merci de votre confiance');return L.filter(Boolean).join('\n')}
+function receipt(id){const s=S.sales.find(x=>x.id==id),st=S.set,f=v=>fm(v,s.cur,s.rate,sb(s)),c=v=>s.cur=='USD'?m$(v):fc(v);
+modal(`<div class=tk><div style="text-align:center">${LG(56)}<br><b>${e(st.name)}</b><br>${e(st.addr)}<br>${e(st.tel)}</div><hr>N° ${s.no}<br>${new Date(s.date).toLocaleString('fr-FR')}<br>Caissier : ${e(s.user)}${s.cancel?'<br><b>*** ANNULÉE ***</b>':''}<hr><table width=100%>${s.items.map(i=>`<tr><td>${i.qty} ${e(i.unit)} ${e(i.name)}</td><td align=right>${f(i.qty*i.price)}</td></tr>`).join('')}${s.disc?`<tr><td>Remise ${s.disc}%</td><td align=right>-${f(s.sub-s.total)}</td></tr>`:''}<tr><td><b>TOTAL</b></td><td align=right><b>${f(s.total)}</b></td></tr><tr><td>Payé (${e(s.m)})</td><td align=right>${c(s.paid)}</td></tr><tr><td>Rendu</td><td align=right>${c(s.change)}</td></tr></table><hr><div style="text-align:center">Merci de votre confiance</div></div>
+<div class=noprint><button class=b onclick=print()>🖨️ Imprimer / PDF</button><button class="b s" onclick="navigator.share?navigator.share({text:tkText(S.sales.find(x=>x.id=='${id}'))}):toast('Partage non disponible')">Partager</button><button class="b s" onclick="closeM();draw()">Fermer</button></div>`)}
+/* ---------- Produits ---------- */
+const vProd=()=>`<div class=row><input id=pq placeholder="Rechercher un produit" oninput=plist()><button class="b sm" onclick="pform()">+ Produit</button></div><div id=pl></div>`;
+function plist(){const q=($('#pq')?.value||'').toLowerCase(),sm=stock();
+$('#pl').innerHTML=S.products.filter(p=>!q||p.name.toLowerCase().includes(q)||p.barcode==q).map(p=>`<div class=card><div class=row><div><b>${e(p.name)}</b> <span class=tag>${e(p.cat)}</span><div class=mut>${e(p.generic)} ${e(p.form||'')}</div><div class=mut>${p.units.map(u=>e(u.n)+' '+bm(u.p)).join(' · ')}</div><div class=mut>Stock : ${qtyTxt(p,avail(p.id,sm))}</div></div><button class="b s sm" onclick="pform('${p.id}')">Modifier</button></div></div>`).join('')||'<div class="card mut">Aucun produit. Touchez « + Produit » pour commencer.</div>'}
+function pform(id){if(!can('p'))return;const p=id?P(id):{name:'',generic:'',form:'',cat:'Médicaments',barcode:'',supplier:'',cpp:10,ppb:10,bp:'',alert:200,units:[]},un=t=>p.units.find(u=>u.t==t)||{},nc=un('c').n||'comprimé',np=un('p').n||'plaquette',nb=un('b').n||'boîte';
+modal(`<h3>${id?'Modifier':'Nouveau'} produit</h3><input id=f1 placeholder="Nom commercial (ex : Paracétamol 500)" value="${e(p.name)}"><input id=f2 placeholder="Dénomination générique" value="${e(p.generic)}"><input id=f9 placeholder="Forme et dosage (ex : comprimé 500 mg)" value="${e(p.form)}"><input id=f3 placeholder="Catégorie" value="${e(p.cat)}"><input id=f4 placeholder="Code-barres (facultatif)" value="${e(p.barcode)}"><input id=f5 placeholder="Fournisseur (facultatif)" value="${e(p.supplier)}">
+<b>Conditionnement</b>
+<div class=row><div><label class=mut>Comprimés par plaquette</label><input id=c1 type=number min=1 value="${p.cpp}" oninput=calcP()></div><div><label class=mut>Plaquettes par boîte</label><input id=c2 type=number min=1 value="${p.ppb}" oninput=calcP()></div></div>
+<label class=mut id=c3l></label><input id=c3 type=number step=any value="${p.bp}" oninput=calcP()>
+<b>Prix de vente</b><div class=mut>Proposés automatiquement selon votre marge. Modifiez-les si ça ne correspond pas.</div>
+${[['b',nb],['p',np],['c',nc]].map(([t,n])=>`<div id=pr_${t}><label class=mut id=pl_${t}>${e(n)}</label><input id=pv_${t} type=number step=any value="${un(t).p??''}" ${id?'data-m=1':''} oninput="this.dataset.m=1;calcP()"><div class=mut id=pi_${t}></div></div>`).join('')}
+<button class="b s" onclick=resetP()>↻ Recalculer les prix proposés</button>
+<details><summary class=mut>Noms des unités (si ce ne sont pas des comprimés)</summary><input id=n1 value="${e(nc)}" oninput=calcP()><input id=n2 value="${e(np)}" oninput=calcP()><input id=n3 value="${e(nb)}" oninput=calcP()></details>
+<label class=mut>Alerte stock bas : moins de … boîtes</label><input id=f8 type=number min=0 value="${p.alert/(p.cpp*p.ppb)}">
+<button class=b onclick="sp('${id||''}')">Enregistrer</button><button class="b s" onclick=closeM()>Annuler</button>`);calcP()}
+function calcP(){const cpp=Math.max(1,Math.floor(+$('#c1').value)||1),ppb=Math.max(1,Math.floor(+$('#c2').value)||1),bp=+$('#c3').value||0,mg=S.set.margin??30,B=BASE(),st=B=='USD'?0.05:50,cb=bp/(cpp*ppb),n=[$('#n1').value||'comprimé',$('#n2').value||'plaquette',$('#n3').value||'boîte'];
+$('#c3l').textContent="Prix d'achat d'1 "+(ppb>1?n[2]:cpp>1?n[1]:n[0])+' ('+B+')';
+[['b',cpp*ppb,ppb>1,2],['p',cpp,cpp>1,1],['c',1,true,0]].forEach(([t,f,show,i])=>{const inp=$('#pv_'+t),cost=cb*f;$('#pr_'+t).style.display=show?'':'none';$('#pl_'+t).textContent='Prix de vente : '+n[i];
+if(!inp.dataset.m){let s=Math.round(cost*(1+mg/100)/st)*st;if(s<=cost)s+=st;inp.value=bp>0?(B=='USD'?s.toFixed(2):s):''}
+const pr=+inp.value;$('#pi_'+t).textContent=bp>0?'Coût : '+bm(cost)+(pr>0&&cost>0?' · marge : '+Math.round((pr-cost)/cost*100)+'%':''):''})}
+function resetP(){['b','p','c'].forEach(t=>delete $('#pv_'+t).dataset.m);calcP()}
+async function sp(id){if(!can('p'))return;const n=$('#f1').value.trim(),bc=$('#f4').value.trim(),cpp=Math.max(1,Math.floor(+$('#c1').value)||1),ppb=Math.max(1,Math.floor(+$('#c2').value)||1),bp=+$('#c3').value;
+if(!n)return toast('Nom requis');if(!(bp>0))return toast("Prix d'achat requis");if(bc&&S.products.some(x=>x.barcode==bc&&x.id!=id))return toast('Code-barres déjà utilisé');
+const nm={c:$('#n1').value.trim()||'comprimé',p:$('#n2').value.trim()||'plaquette',b:$('#n3').value.trim()||'boîte'},cb=bp/(cpp*ppb),units=[];
+for(const [t,f,show] of [['c',1,true],['p',cpp,cpp>1],['b',cpp*ppb,ppb>1]]){if(!show)continue;const pr=+$('#pv_'+t).value;if(!(pr>0))return toast('Prix de vente requis : '+nm[t]);if(pr<cb*f-1e-9&&!confirm('Le prix de '+nm[t]+' est inférieur au coût. Continuer ?'))return;units.push({n:nm[t],f,p:pr,t})}
+const p={id:id||uid(),name:n,generic:$('#f2').value.trim(),form:$('#f9').value.trim(),cat:$('#f3').value.trim(),barcode:bc,supplier:$('#f5').value.trim(),cpp,ppb,bp,buy:cb,alert:(+$('#f8').value||0)*cpp*ppb,units};
+await put([['products',p]]);log(id?'modif produit':'nouveau produit',n);closeM();draw()}
+/* ---------- Stock ---------- */
+function vStock(){const sm=stock(),t=today(),lim=ld(new Date(Date.now()+90*864e5)),al=[];
+S.products.forEach(p=>{const a=avail(p.id,sm);if(a<=0)al.push(['red',p.name+' : rupture']);else if(a<=p.alert)al.push(['org',p.name+' : stock bas ('+qtyTxt(p,a)+')'])});
+S.lots.forEach(l=>{if((sm[l.id]||0)>0){const p=P(l.pid);if(l.exp<t)al.push(['red',p.name+' · lot '+l.no+' PÉRIMÉ']);else if(l.exp<=lim)al.push(['org',p.name+' · lot '+l.no+' expire le '+l.exp])}});
+return totCard()+(al.length?`<div class=card><b>Alertes (${al.length})</b>${al.map(a=>`<div class=${a[0]}>${e(a[1])}</div>`).join('')}</div>`:'')+S.products.map(p=>`<div class=card><div class=row><div><b>${e(p.name)}</b><div class=mut>Disponible : ${qtyTxt(p,avail(p.id,sm))}</div></div><button class="b sm" onclick="rec('${p.id}')">+ Entrée</button></div>${S.lots.filter(l=>l.pid==p.id&&(sm[l.id]||0)!=0).sort((a,b)=>a.exp<b.exp?-1:1).map(l=>`<div class=k><span class="${l.exp<t?'red':''}">Lot ${e(l.no)} · ${l.exp=='9999-12-31'?'sans date':l.exp}</span><span>${qtyTxt(p,sm[l.id])}${can('r')?` <a href=# onclick="adj('${l.id}');return false">ajuster</a>`:''}</span></div>`).join('')}</div>`).join('')||'<div class="card mut">Ajoutez d\'abord des produits.</div>'}
+function rec(pid){const p=P(pid);modal(`<h3>Entrée : ${e(p.name)}</h3><div class=row><input id=r1 type=number min=1 placeholder="Quantité"><select id=r2>${p.units.map((u,i)=>`<option value=${i} ${i==p.units.length-1?'selected':''}>${e(u.n)} (=${u.f})</option>`).join('')}</select></div><input id=r3 placeholder="N° de lot"><label class=mut>Date d'expiration</label><input id=r4 type=date><input id=r5 type=number step=any placeholder="Prix d'achat par unité choisie, ${BASE()} (facultatif)"><button class=b onclick="recSave('${pid}')">Enregistrer l'entrée</button><button class="b s" onclick=closeM()>Annuler</button>`)}
+async function recSave(pid){if(!can('s'))return;const p=P(pid),q=+$('#r1').value,u=p.units[+$('#r2').value],no=$('#r3').value.trim(),ex=$('#r4').value||'9999-12-31';
+if(!(q>0)||!no)return toast('Quantité et n° de lot requis');const ops=[];let l=S.lots.find(l=>l.pid==pid&&l.no==no&&l.exp==ex);
+if(!l){l={id:uid(),pid,no,exp:ex};ops.push(['lots',l])}
+const pr=+$('#r5').value;if(pr>0){p.buy=pr/u.f;p.bp=p.buy*p.cpp*p.ppb;ops.push(['products',p])}
+ops.push(['moves',{id:uid(),date:nowIso(),pid,lot:l.id,q:q*u.f,type:'entrée',ref:'',user:U.name}]);
+await put(ops);log('entrée stock',p.name+' '+q+' '+u.n+' lot '+no);closeM();draw();toast('Entrée enregistrée')}
+function adj(lid){const l=S.lots.find(x=>x.id==lid),p=P(l.pid),c=stock()[lid]||0;modal(`<h3>Ajustement : ${e(p.name)}</h3><div class=mut>Lot ${e(l.no)} · théorique : ${c} ${e(p.units[0].n)}</div><input id=j1 type=number value=${c}><input id=j2 placeholder="Motif (obligatoire)"><button class=b onclick="adjSave('${lid}')">Valider</button><button class="b s" onclick=closeM()>Annuler</button>`)}
+async function adjSave(lid){if(!can('r'))return;const l=S.lots.find(x=>x.id==lid),v=+$('#j1').value,mo=$('#j2').value.trim(),d=v-(stock()[lid]||0);
+if(!mo)return toast('Motif requis');if(isNaN(v)||v<0)return toast('Valeur invalide');if(d){await put([['moves',{id:uid(),date:nowIso(),pid:l.pid,lot:lid,q:d,type:'ajustement',ref:mo,user:U.name}]]);log('ajustement',P(l.pid).name+' '+d+' : '+mo)}closeM();draw()}
+/* ---------- Rapports ---------- */
+const inPer=iso=>{const d=ld(new Date(iso)),t=today();return PER=='j'?d==t:PER=='s'?d>=ld(new Date(Date.now()-6*864e5)):PER=='m'?d.slice(0,7)==t.slice(0,7):PER=='a'?d.slice(0,4)==t.slice(0,4):true};
+function vRap(){const ss=S.sales.filter(s=>inPer(s.date)).sort((a,b)=>a.date<b.date?1:-1),ok=ss.filter(s=>!s.cancel),ex=S.exp.filter(x=>inPer(x.date));
+const ca=sum(ok,s=>nv(s.total,sb(s),s.rate)),mg=ca-sum(ok,s=>nv(sum(s.items,i=>i.cost),sb(s),s.rate)),dep=sum(ex,x=>nv(x.amt,x.base||'USD',S.set.rate)),top={};ok.forEach(s=>s.items.forEach(i=>top[i.name]=(top[i.name]||0)+nv(i.qty*i.price,sb(s),s.rate)));
+const k=(a,b,c='')=>`<div class=k><span>${a}</span><b class=${c}>${b}</b></div>`;
+return `<select onchange="PER=this.value;draw()">${[['j','Aujourd\'hui'],['s','7 derniers jours'],['m','Ce mois'],['a','Cette année'],['t','Tout']].map(o=>`<option value=${o[0]} ${o[0]==PER?'selected':''}>${o[1]}</option>`).join('')}</select>
+<div class=card>${k('Chiffre d\'affaires',bm(ca))}${k('Marge brute (CA − coût)',bm(mg))}${k('Dépenses',bm(dep))}${k('Bénéfice net',bm(mg-dep),mg-dep<0?'red':'')}${k('Ventes',ok.length)}</div>
+<div class=card><b>Meilleurs produits</b>${Object.entries(top).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([n,v])=>k(e(n),bm(v))).join('')||'<div class=mut>Aucune vente</div>'}</div>
+<button class=b onclick=rapport()>🖨️ Générer et imprimer le rapport</button><div class=card style="margin-top:10px"><b>Ajouter une dépense</b><div class=row><input id=x1 placeholder="Libellé"><input id=x2 type=number step=any placeholder="Montant (${BASE()})"></div><button class="b s" onclick=addExp()>Enregistrer la dépense</button></div>
+<div class=card><div class=row><b>Ventes</b><button class="b s sm" onclick=csv()>Export CSV</button></div>${ss.map(s=>`<div class=k style="border-top:1px solid #eee"><span>${s.no}<div class=mut>${new Date(s.date).toLocaleString('fr-FR')} · ${e(s.user)} · ${e(s.m)}${s.cancel?' · <span class=red>ANNULÉE</span>':''}</div></span><span><b>${fm(s.total,s.cur,s.rate,sb(s))}</b><br><a href=# onclick="receipt('${s.id}');return false">reçu</a>${!s.cancel&&can('r')?` · <a href=# class=red onclick="cancel('${s.id}');return false">annuler</a>`:''}</span></div>`).join('')||'<div class=mut>Aucune vente sur la période</div>'}</div>`}
+async function addExp(){if(!can('r'))return;const l=$('#x1').value.trim(),a=+$('#x2').value;if(!l||!(a>0))return toast('Libellé et montant requis');await put([['exp',{id:uid(),date:nowIso(),label:l,amt:a,base:BASE(),user:U.name}]]);log('dépense',l+' '+a);draw()}
+async function cancel(id){if(!can('r'))return;const mo=prompt('Motif d\'annulation (obligatoire)');if(!mo||!mo.trim())return;const s=S.sales.find(x=>x.id==id);if(s.cancel)return;
+const ops=[];s.items.forEach(i=>i.lots.forEach(l=>ops.push(['moves',{id:uid(),date:nowIso(),pid:i.pid,lot:l.lot,q:l.q,type:'annulation',ref:s.no,user:U.name}])));
+s.cancel={by:U.name,mo,date:nowIso()};ops.push(['sales',s]);await put(ops);log('annulation',s.no+' : '+mo);draw()}
+function rapport(){if(!can('r'))return;const ss=S.sales.filter(s=>inPer(s.date)).sort((a,b)=>a.date<b.date?-1:1),ok=ss.filter(s=>!s.cancel),ex=S.exp.filter(x=>inPer(x.date)),R=S.set.rate,st=S.set,
+ca=sum(ok,s=>nv(s.total,sb(s),s.rate)),cg=sum(ok,s=>nv(sum(s.items,i=>i.cost),sb(s),s.rate)),dep=sum(ex,x=>nv(x.amt,x.base||'USD',R)),t=tots(),pay={},top={},sm=stock(),lim=ld(new Date(Date.now()+90*864e5)),td=today();
+let rup=0,bas=0,exs=0,per=0;S.products.forEach(p=>{const q=avail(p.id,sm);if(q<=0)rup++;else if(q<=p.alert)bas++});S.lots.forEach(l=>{if((sm[l.id]||0)>0){if(l.exp<td)per++;else if(l.exp<=lim)exs++}});
+ok.forEach(s=>{pay[s.m]=(pay[s.m]||0)+nv(s.total,sb(s),s.rate);s.items.forEach(i=>{const o=top[i.name]||(top[i.name]={q:0,v:0,p:i.pid});o.q+=i.qty*i.f;o.v+=nv(i.qty*i.price,sb(s),s.rate)})});
+const lab={j:"Aujourd'hui",s:'7 derniers jours',m:'Ce mois',a:'Cette année',t:'Toutes les périodes'}[PER],r=(a,b)=>`<tr><td>${a}</td><td>${b}</td></tr>`;
+modal(`<div><div style="text-align:center">${LG(64)}<h3 style="margin:4px 0 0">${e(st.name)}</h3><div class=mut>${e(st.addr)} ${e(st.tel)}</div><h3>Rapport d'activité</h3><div class=mut>Période : ${lab} · Édité le ${new Date().toLocaleString('fr-FR')} par ${e(U.name)}</div></div>
+<h4>Résultats</h4><table class=rt>${r("Chiffre d'affaires",bm(ca))}${r('Coût des produits vendus',bm(cg))}${r('Marge brute',bm(ca-cg))}${r('Dépenses',bm(dep))}${r('<b>Bénéfice net</b>','<b>'+bm(ca-cg-dep)+'</b>')}${r('Nombre de ventes',ok.length+(ss.length>ok.length?' ('+(ss.length-ok.length)+' annulée(s))':''))}</table>
+<h4>Stock actuel</h4><table class=rt>${r('Références',t.n)}${r('Boîtes complètes',nf(t.b))}${r('Plaquettes (total)',nf(t.p))}${r('Comprimés / unités (total)',nf(t.c))}${r('Ruptures / stock bas',rup+' / '+bas)}${r('Expirent sous 90 jours / périmés',exs+' / '+per)}</table>
+<h4>Paiements</h4><table class=rt>${Object.entries(pay).map(([n,v])=>r(e(n),bm(v))).join('')||r('Aucun','')}</table>
+<h4>Produits vendus</h4><table class=rt>${Object.entries(top).sort((a,b)=>b[1].v-a[1].v).map(([n,o])=>`<tr><td>${e(n)}<br><span class=mut>${qtyTxt(P(o.p),o.q)}</span></td><td>${bm(o.v)}</td></tr>`).join('')||r('Aucune vente','')}</table>
+<h4>Détail des ventes</h4><table class=rt>${ss.map(s=>`<tr><td>${s.no}<br><span class=mut>${new Date(s.date).toLocaleString('fr-FR')} · ${e(s.user)} · ${e(s.m)}${s.cancel?' · ANNULÉE':''}</span></td><td>${s.cancel?'—':fm(s.total,s.cur,s.rate,sb(s))}</td></tr>`).join('')||r('Aucune vente','')}</table>
+<h4>Dépenses</h4><table class=rt>${ex.map(x=>r(e(x.label)+' <span class=mut>'+new Date(x.date).toLocaleDateString('fr-FR')+'</span>',bm(nv(x.amt,x.base||'USD',R)))).join('')||r('Aucune dépense','')}</table>
+<div style="margin-top:36px;display:flex;justify-content:space-between"><span>Signature :</span><span>Cachet :</span></div></div>
+<div class=noprint style="margin-top:12px"><button class=b onclick=print()>🖨️ Imprimer / enregistrer en PDF</button><button class="b s" onclick=closeM()>Fermer</button></div>`);$('#modal .box').classList.add('rp')}
+function dl(n,t,ty){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:ty}));a.download=n;a.click()}
+const csv=()=>dl('ventes-'+today()+'.csv',['N°;Date;Caissier;Total;Devise;Mode;Statut',...S.sales.filter(s=>inPer(s.date)).map(s=>[s.no,s.date,s.user,s.totalCur,s.cur,s.m,s.cancel?'annulée':'ok'].join(';'))].join('\n'),'text/csv');
+/* ---------- Réglages ---------- */
+function vSet(){const s=S.set;return `<div class=card><b>Pharmacie</b><input id=s1 value="${e(s.name)}" placeholder="Nom"><input id=s2 value="${e(s.addr)}" placeholder="Adresse"><input id=s3 value="${e(s.tel)}" placeholder="Téléphone"><label class=mut>Devise des prix (produits, coûts, dépenses)</label><select id=s0><option ${BASE()=='CDF'?'selected':''}>CDF</option><option ${BASE()=='USD'?'selected':''}>USD</option></select><label class=mut>Taux : 1 USD = ? CDF</label><input id=s4 type=number value=${s.rate}><label class=mut>Marge de vente proposée (%) — sert à suggérer les prix</label><input id=s6 type=number value=${s.margin??30}><label class=mut>Marge minimale (%) — 0 = aucune</label><input id=s5 type=number value=${s.minMargin||0}><button class=b onclick=sset()>Enregistrer</button></div>
+<div class=card><b>Utilisateurs</b>${S.users.map(u=>`<div class=k><span>${e(u.name)} <span class=tag>${u.role}</span></span><span><a href=# onclick="resetPin('${u.id}');return false">PIN</a>${u.role!='admin'?` · <a href=# class=red onclick="delUser('${u.id}');return false">supprimer</a>`:''}</span></div>`).join('')}<input id=u1 placeholder="Nom"><select id=u2>${Object.keys(PERM).map(r=>`<option>${r}</option>`).join('')}</select><input id=u3 type=password inputmode=numeric placeholder="PIN (4+ chiffres)"><div class=mut>Pharmacien = vente uniquement. Administrateur = accès complet.</div><button class="b s" onclick=addUser()>Ajouter l'utilisateur</button></div>
+<div class=card><b>Sauvegarde</b><button class="b s" onclick=bk()>Exporter une sauvegarde (JSON)</button><label class=mut>Restaurer :</label><input type=file accept=.json onchange=rs(this)></div>
+<div class=card><b>Journal d'audit</b>${S.audit.slice(-30).reverse().map(a=>`<div class=mut>${new Date(a.date).toLocaleString('fr-FR')} · ${e(a.user)} · ${e(a.a)} ${e(a.d)}</div>`).join('')}</div>`}
+async function sset(){if(!can('g'))return;const s=S.set;if($('#s0').value!=BASE()&&S.products.length&&!confirm('Changer la devise ne convertit pas les prix déjà saisis. Continuer ?'))return;s.base=$('#s0').value;s.name=$('#s1').value.trim()||s.name;s.addr=$('#s2').value;s.tel=$('#s3').value;s.rate=+$('#s4').value>0?+$('#s4').value:s.rate;s.minMargin=+$('#s5').value||0;s.margin=$('#s6').value===''?30:+$('#s6').value;await put([['kv',s]]);log('réglages');draw();toast('Enregistré')}
+async function addUser(){if(!can('g'))return;const n=$('#u1').value.trim(),p=$('#u3').value;if(!n||p.length<4)return toast('Nom et PIN (4+) requis');await put([['users',{id:uid(),name:n,role:$('#u2').value,pin:await hash(p)}]]);log('nouvel utilisateur',n);draw()}
+async function resetPin(id){if(!can('g'))return;const u=S.users.find(x=>x.id==id),p=prompt('Nouveau PIN pour '+u.name+' (4 chiffres minimum)');if(!p||p.length<4)return;u.pin=await hash(p);await put([['users',u]]);log('PIN modifié',u.name);toast('PIN modifié')}
+async function delUser(id){if(!can('g'))return;const u=S.users.find(x=>x.id==id);if(!u||u.role=='admin'||!confirm('Supprimer '+u.name+' ?'))return;await new Promise(ok=>{const t=db.transaction('users','readwrite');t.objectStore('users').delete(id);t.oncomplete=ok});S.users=S.users.filter(x=>x.id!=id);log('utilisateur supprimé',u.name);draw()}
+async function bk(){const d={};for(const s of STORES)d[s]=await getAll(s);dl('robert-pharma-'+today()+'.json',JSON.stringify(d),'application/json');log('sauvegarde')}
+async function rs(i){const f=i.files[0];if(!f||!can('g')||!confirm('Remplacer toutes les données actuelles ?'))return;const d=JSON.parse(await f.text());for(const s of STORES){await clr(s);if(d[s]&&d[s].length)await save(d[s].map(o=>[s,o]))}location.reload()}
+/* ---------- Démarrage ---------- */
+['pointerdown','keydown'].forEach(v=>addEventListener(v,()=>last=Date.now()));
+setInterval(()=>{if(U&&Date.now()-last>12e4)showLock()},15000);
+addEventListener('online',netSt);addEventListener('offline',netSt);
+(async()=>{db=await open();for(const s of STORES)S[s]=await getAll(s);
+S.set=S.kv.find(x=>x.id=='set')||{id:'set',name:CFG.name,addr:'',tel:'',rate:CFG.rate,cnt:0,minMargin:0,base:CFG.base,margin:CFG.margin};
+CK.cur=BASE();showLock();if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js')})();
+</script></body></html>
