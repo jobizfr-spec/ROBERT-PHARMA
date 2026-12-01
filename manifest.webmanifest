@@ -12,7 +12,7 @@
   "theme_color": "#0f766e",
   "categories": ["medical", "business"],
   "icons": [
-    { "src": "https://VOTRE-SITE.com/robert-pharma-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "https://VOTRE-SITE.com/robert-pharma-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    { "src": "https://jobizfr-spec.github.io/ROBERT-PHARMA/robert-pharma-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "https://jobizfr-spec.github.io/ROBERT-PHARMA/robert-pharma-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
   ]
 }
