@@ -7,9 +7,9 @@ var CFG = {
   slogan: 'La gestion intelligente de votre pharmacie.',
 
   // Liens EN LIGNE des images (remplacez par vos vrais liens)
-  logo:    'https://VOTRE-SITE.com/robert-pharma-logo.png',   // logo des tickets, rapports et écrans
-  icon192: 'https://VOTRE-SITE.com/robert-pharma-192.png',    // icône 192x192 px
-  icon512: 'https://VOTRE-SITE.com/robert-pharma-512.png',    // icône 512x512 px
+  logo:    'https://jobizfr-spec.github.io/ROBERT-PHARMA/robert-pharma-logo.png',   // logo des tickets, rapports et écrans
+  icon192: 'https://jobizfr-spec.github.io/ROBERT-PHARMA/robert-pharma-192.png',    // icône 192x192 px
+  icon512: 'https://jobizfr-spec.github.io/ROBERT-PHARMA/robert-pharma-512.png',    // icône 512x512 px
 
   color:  '#0f766e',   // couleur principale
   accent: '#e07a1f',   // couleur secondaire
